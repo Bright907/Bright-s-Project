@@ -34,6 +34,18 @@ whole file before assuming anything below works out of the box.
 - **The `/dashboard` OAuth connect flow** — the checklist mentions it, this
   build doesn't include it yet. That's the next page to write.
 
+## What got added since the first version
+
+- **`src/app/api/assets/upload/route.ts`** — a real first piece of gap #2
+  (asset ingestion). Takes an uploaded file, stores it in Vercel Blob
+  (private access — fan delivery goes through Fanvue, not a guessable Blob
+  URL), and lands it in the review queue as `DRAFT`. Needs
+  `BLOB_READ_WRITE_TOKEN` in the environment, which Vercel adds
+  automatically once you create a Blob store under the project's Storage
+  tab. Still missing: anything that automatically calls this route from the
+  GPU pipeline — right now it's a real endpoint with nothing upstream
+  calling it yet.
+
 ## Run the test gate first — before anything else
 
 ```
