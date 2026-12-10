@@ -1,0 +1,127 @@
+// Bright's Booties — control plane schema
+// Fanvue-phase: no payment/purchase model here. Fanvue handles money;
+// this app handles scheduling, chat, moderation, and pulling insights back.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AssetState {
+  DRAFT
+  REVIEW
+  APPROVED
+  PUBLISHED
+  REJECTED
+}
+
+enum SafetyAction {
+  BLOCKED_HOLDING_LINE
+  FLAGGED_FOR_REVIEW
+  CRISIS_RESPONSE
+}
+
+model Persona {
+  id                 String          @id @default(cuid())
+  slug               String          @unique // "sadie-rae"
+  displayName        String
+  systemPrompt       String          @db.Text // chassis + persona block, see personas/chassis.ts
+  isLive             Boolean         @default(false)
+  chatDryRun         Boolean         @default(true) // she drafts but nothing sends while true
+  fanvueAccountId    String?
+  fanvueAccessToken  String? // store encrypted at rest — this field is plaintext only in dev
+  fanvueRefreshToken String?
+  createdAt          DateTime        @default(now())
+
+  assets    ContentAsset[]
+  messages  Message[]
+  fanFacts  FanFact[]
+  snapshots InsightsSnapshot[]
+  safetyLogs ChatSafetyLog[]
+}
+
+model ContentAsset {
+  id           String     @id @default(cuid())
+  personaId    String
+  persona      Persona    @relation(fields: [personaId], references: [id])
+  storageKey   String // R2/S3 key — never a public URL
+  state        AssetState @default(DRAFT)
+  isPPV        Boolean    @default(false)
+  priceCents   Int?
+  genModel     String?
+  genPrompt    String?    @db.Text
+  genSeed      String?
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  scheduledFor DateTime?
+  publishedAt  DateTime?
+  fanvuePostId String?
+  createdAt    DateTime   @default(now())
+
+  @@index([personaId, state, scheduledFor])
+}
+
+model Fan {
+  id          String    @id @default(cuid())
+  fanvueFanId String    @unique
+  handle      String?
+  createdAt   DateTime  @default(now())
+
+  messages Message[]
+  facts    FanFact[]
+}
+
+model FanFact {
+  id        String   @id @default(cuid())
+  fanId     String
+  fan       Fan      @relation(fields: [fanId], references: [id])
+  personaId String
+  persona   Persona  @relation(fields: [personaId], references: [id])
+  fact      String   @db.Text // "mentioned two rescue dogs, Biscuit and Moose"
+  createdAt DateTime @default(now())
+
+  @@index([fanId, personaId])
+}
+
+model Message {
+  id            String   @id @default(cuid())
+  fanId         String
+  fan           Fan      @relation(fields: [fanId], references: [id])
+  personaId     String
+  persona       Persona  @relation(fields: [personaId], references: [id])
+  sender        String // "fan" | "persona"
+  content       String   @db.Text
+  wasDryRun     Boolean  @default(false)
+  customRequest Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([fanId, personaId, createdAt])
+}
+
+model ChatSafetyLog {
+  id        String       @id @default(cuid())
+  fanId     String?
+  personaId String
+  persona   Persona      @relation(fields: [personaId], references: [id])
+  category  String // which of the 14 categories matched — see safety/preFilter.ts
+  excerpt   String       @db.Text
+  action    SafetyAction
+  createdAt DateTime     @default(now())
+
+  @@index([personaId, createdAt])
+}
+
+model InsightsSnapshot {
+  id          String   @id @default(cuid())
+  personaId   String
+  persona     Persona  @relation(fields: [personaId], references: [id])
+  capturedAt  DateTime @default(now())
+  grossCents  Int
+  netCents    Int
+  newSubs     Int
+  churnedSubs Int
+}
